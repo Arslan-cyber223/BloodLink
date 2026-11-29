@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BloodLink – Donor Finder</title>
+<style>
+:root{--bg:#faf7f6;--card:#fff;--tx:#1d1a1a;--mu:#6b6262;--ac:#c0182f;--bd:#e6dede;--ok:#1b7f4b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171313;--card:#221c1c;--tx:#f3eded;--mu:#a89c9c;--ac:#ff5468;--bd:#3a3030;--ok:#4cc884;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif}
+header{padding:14px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--bd)}
+header b{font-size:18px;color:var(--ac)}nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px}
+nav button,.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit;white-space:nowrap}
+nav button.on,.btn.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{max-width:980px;margin:auto;padding:0 16px 40px}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}label{font-size:13px;color:var(--mu);display:flex;flex-direction:column;gap:3px}
+input,select{padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.d{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}.d:last-child{border:0}
+.tag{background:var(--ac);color:#fff;border-radius:6px;padding:1px 7px;font-weight:600;font-size:13px}.mu{color:var(--mu);font-size:13px}
+.bar{height:10px;background:var(--ac);border-radius:4px}.ok{color:var(--ok);font-weight:600}table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:left}
+.sec{display:none}.sec.on{display:block}svg{width:100%;height:auto;display:block}
+</style></head><body>
+<header><span style="font-size:22px">🩸</span><b>BloodLink</b><span class="mu">Demo · synthetic data only</span></header>
+<nav id="nav"></nav>
+<main>
+<section id="find" class="sec on">
+<div class="card row">
+<label>Blood group needed<select id="fg"></select></label>
+<label>Radius<select id="fr"><option>5</option><option selected>10</option><option>25</option></select></label>
+<button class="btn p" id="loc">📍 Use my live location</button><span class="mu" id="locs">Using Rohtak centre</span></div>
+<div class="grid"><div class="card"><svg id="map" viewBox="0 0 360 360"></svg><div class="mu">Dots are approximate positions (privacy). Red = exact group, amber = compatible group.</div></div>
+<div class="card"><b>Ranked donors</b> <span class="mu">(by learned model)</span><div id="list"></div></div></div>
+<div class="card"><b>Nearby blood banks</b> <span class="mu">(demo entries)</span><div id="banks"></div></div>
+</section>
+<section id="req" class="sec"><div class="card"><b>Post an urgent request</b>
+<div class="row" style="margin-top:8px"><label>Patient<input id="rp" value="Patient A"></label><label>Group<select id="rg"></select></label><label>Units<input id="ru" type="number" value="2" min="1" max="10" style="width:70px"></label><label>Hospital<input id="rh" value="PGIMS Rohtak"></label><label>Contact (OTP 1234)<input id="rc" placeholder="phone"><input id="ro" placeholder="OTP" style="width:70px"></label><button class="btn p" id="rs">Send alert</button></div><p id="rm" class="ok"></p></div>
+<div class="card"><b>Requests</b><div id="rl"></div></div></section>
+<section id="reg" class="sec"><div class="card"><b>Become a donor</b>
+<div class="row" style="margin-top:8px"><label>Name<input id="gn"></label><label>Sex<select id="gs"><option>M</option><option>F</option></select></label><label>Group<select id="gg"></select></label><label>Age<input id="ga" type="number" value="25" style="width:70px"></label><label>Weight kg<input id="gw" type="number" value="60" style="width:80px"></label><label>Days since last donation<input id="gd" type="number" value="200" style="width:90px"></label><label>Phone / OTP 1234<input id="gp"><input id="go" style="width:70px"></label></div>
+<label style="flex-direction:row;margin:10px 0;gap:8px"><input type="checkbox" id="gc"> I consent to storing my approximate location and health details (DPDP Act 2023). Phone stays hidden.</label>
+<button class="btn p" id="gb">Register</button><p id="gm"></p></div></section>
+<section id="adm" class="sec"><div class="grid"><div class="card"><b>Donors by group</b><div id="dg"></div></div><div class="card"><b>Overview</b><div id="ov"></div></div></div></section>
+<section id="mod" class="sec"><div class="card"><b>Matching model</b><p class="mu">Logistic regression trained in your browser on 2,000 synthetic donor–request pairs, evaluated on 600 held-out pairs. Same data is in <code>data/*.csv</code>.</p><button class="btn p" id="tr">Retrain with new random data</button><div id="mt"></div></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),G=['O+','B+','A+','AB+','O-','B-','A-','AB-'],GW=[36,30,21,7,2,1.5,1.5,1];
+const CAN={'O-':G,'O+':['O+','A+','B+','AB+'],'A-':['A-','A+','AB-','AB+'],'A+':['A+','AB+'],'B-':['B-','B+','AB-','AB+'],'B+':['B+','AB+'],'AB-':['AB-','AB+'],'AB+':['AB+']};
+const canGive=(dg,rg)=>CAN[dg].includes(rg);
+let seed=42;const rnd=()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
+const pick=()=>{let t=rnd()*100,i=0;for(;i<7&&t>GW[i];i++)t-=GW[i];return G[i]};
+const L0=28.8955,N0=76.6066,kx=111.32*Math.cos(L0*Math.PI/180);
+const FN=['Aman','Priya','Rohit','Neha','Vikas','Pooja','Sandeep','Anita','Manoj','Kavita','Deepak','Sunita','Ravi','Meena','Ajay','Rekha'],LN=['Sharma','Malik','Dahiya','Hooda','Yadav','Singh','Kumar','Ahlawat','Rathi','Verma'];
+const P=a=>a[Math.floor(rnd()*a.length)];
+let donors=[...Array(500)].map((_,i)=>{const r=30*Math.sqrt(rnd()),a=rnd()*6.283;return{id:i+1,name:P(FN)+' '+P(LN),sex:rnd()<.5?'M':'F',group:pick(),lat:L0+r*Math.sin(a)/110.57,lon:N0+r*Math.cos(a)/kx,last:rnd()<.2?999:Math.floor(10+rnd()*390),avail:rnd()<.75,rate:rnd(),phone:'9'+Math.floor(rnd()*9)+'XXXXXX'+(10+Math.floor(rnd()*90))}});
+let user={lat:L0,lon:N0},reqs=[{p:'Patient K',g:'B+',u:2,h:'PGIMS Rohtak',st:'open',n:14},{p:'Patient S',g:'O-',u:1,h:'Civil Hospital',st:'open',n:3},{p:'Patient M',g:'A+',u:3,h:'Medipark',st:'fulfilled',n:21}];
+const banks=[['PGIMS Blood Bank',28.88,76.6],['Civil Hospital Blood Centre',28.9,76.57],['Red Cross Blood Bank',28.91,76.63],['Private Medical College Bank',28.86,76.64]];
+const sent=new Set();
+const km=(a,b,c,d)=>Math.hypot((c-a)*110.57,(d-b)*kx);
+const elig=d=>d.last>=(d.sex==='M'?90:120);
+const feat=(d,x)=>[1,Math.min(d/25,1.5),x.el,x.av,x.rt,x.ex];
+const sg=z=>1/(1+Math.exp(-z));
+let W=[0,0,0,0,0,0],M={};
+function pairs(n){return[...Array(n)].map(()=>{const d=rnd()*30,el=+(rnd()<.7),av=+(rnd()<.75),rt=rnd(),ex=+(rnd()<.3),x={el,av,rt,ex};const z=-1.2-2.5*Math.min(d/25,1.5)+2*el+1.5*av+2*rt+.5*ex;return{f:feat(d,x),y:+(rnd()<sg(z))}})}
+function auc(s){const a=s.slice().sort((p,q)=>p.s-q.s);let r=0,np=0;a.forEach((e,i)=>{if(e.y){r+=i+1;np++}});const nn=a.length-np;return(r-np*(np+1)/2)/(np*nn)}
+function train(){const tr=pairs(2000),te=pairs(600);W=[0,0,0,0,0,0];
+for(let e=0;e<400;e++){const g=W.map(()=>0);tr.forEach(p=>{const err=sg(p.f.reduce((s,v,i)=>s+v*W[i],0))-p.y;p.f.forEach((v,i)=>g[i]+=err*v)});W=W.map((w,i)=>w-.5*g[i]/tr.length)}
+const sc=te.map(p=>({s:p.f.reduce((s,v,i)=>s+v*W[i],0),y:p.y,d:p.f[1]}));
+const acc=sc.filter(e=>(e.s>0)==!!e.y).length/sc.length;
+let pm=0,pb=0;for(let i=0;i<20;i++){const c=sc.slice(i*30,i*30+30);pm+=c.slice().sort((a,b)=>b.s-a.s).slice(0,5).filter(e=>e.y).length/5;pb+=c.slice().sort((a,b)=>a.d-b.d).slice(0,5).filter(e=>e.y).length/5}
+M={acc,auc:auc(sc),pm:pm/20,pb:pb/20}}
+const scoreD=(d,rg)=>{const dist=km(user.lat,user.lon,d.lat,d.lon);const f=feat(dist,{el:+elig(d),av:+d.avail,rt:d.rate,ex:+(d.group===rg)});return{d,dist,p:sg(f.reduce((s,v,i)=>s+v*W[i],0))}};
+function find(){const rg=$('#fg').value,R=+$('#fr').value;
+return donors.filter(d=>canGive(d.group,rg)&&elig(d)&&d.avail).map(d=>scoreD(d,rg)).filter(x=>x.dist<=R).sort((a,b)=>b.p-a.p)}
+function render(){const rg=$('#fg').value,R=+$('#fr').value,res=find(),s=165/R;
+let h=`<rect width="360" height="360" rx="10" fill="none" stroke="var(--bd)"/>`;
+[1,.5,.2].forEach(f=>h+=`<circle cx="180" cy="180" r="${165*f}" fill="none" stroke="var(--bd)" stroke-dasharray="4 4"/><text x="${180+165*f*.7+2}" y="${180-165*f*.7}" font-size="10" fill="var(--mu)">${+(R*f).toFixed(1)} km</text>`);
+banks.forEach(b=>{const x=180+(b[2]-user.lon)*kx*s,y=180-(b[1]-user.lat)*110.57*s;if(Math.hypot(x-180,y-180)<170)h+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="var(--ok)"><title>${b[0]}</title></rect>`});
+res.forEach(r=>{const x=180+(r.d.lon-user.lon)*kx*s,y=180-(r.d.lat-user.lat)*110.57*s;h+=`<circle cx="${x}" cy="${y}" r="${3+r.p*4}" fill="${r.d.group===rg?'var(--ac)':'#e0a020'}" opacity=".8"><title>${r.d.group} · ~${r.dist.toFixed(1)} km</title></circle>`});
+h+=`<circle cx="180" cy="180" r="6" fill="#2a6fdb" stroke="#fff" stroke-width="2"/>`;$('#map').innerHTML=h;
+$('#list').innerHTML=res.length?res.slice(0,10).map(r=>`<div class="d"><div><span class="tag">${r.d.group}</span> <b>${r.d.name.split(' ')[0]} ${r.d.name.split(' ')[1][0]}.</b><div class="mu">~${Math.max(1,Math.round(r.dist))} km · last gave ${r.d.last>900?'never':r.d.last+' d ago'} · phone ${r.d.phone}</div></div><div style="text-align:right"><div class="ok">${Math.round(r.p*100)}%</div><button class="btn" data-c="${r.d.id}">${sent.has(r.d.id)?'Requested ✓':'Request contact'}</button></div></div>`).join('')+`<div class="mu" style="margin-top:6px">${res.length} eligible donors in range</div>`:'<p class="mu">No eligible donors in this radius. Try a larger one.</p>';
+$('#list').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{sent.add(+b.dataset.c);render()});
+$('#banks').innerHTML=banks.map(b=>`<div class="d"><span>🏥 ${b[0]}</span><span class="mu">${km(user.lat,user.lon,b[1],b[2]).toFixed(1)} km · <a href="https://www.google.com/maps/dir/?api=1&destination=${b[1]},${b[2]}" target="_blank" rel="noopener" style="color:var(--ac)">Directions</a></span></div>`).join('')}
+function other(){$('#rl').innerHTML=reqs.map((r,i)=>`<div class="d"><div><span class="tag">${r.g}</span> ${r.p} · ${r.u} unit(s) · ${r.h}<div class="mu">${r.n} donors alerted</div></div><div>${r.st==='open'?`<button class="btn" data-f="${i}">Mark fulfilled</button>`:'<span class="ok">Fulfilled</span>'}</div></div>`).join('');
+$('#rl').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{reqs[+b.dataset.f].st='fulfilled';other();adm()});
+const mx=Math.max(...G.map(g=>donors.filter(d=>d.group===g).length));
+$('#dg').innerHTML=G.map(g=>{const n=donors.filter(d=>d.group===g).length;return`<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="width:34px">${g}</span><div class="bar" style="width:${n/mx*70}%"></div><span class="mu">${n}</span></div>`}).join('');adm()}
+function adm(){const e=donors.filter(d=>elig(d)&&d.avail).length,o=reqs.filter(r=>r.st==='open').length;
+$('#ov').innerHTML=[['Registered donors',donors.length],['Eligible & available now',e],['Open requests',o],['Fulfillment rate',Math.round(100*(reqs.length-o)/reqs.length)+'%']].map(a=>`<div class="d"><span>${a[0]}</span><b>${a[1]}</b></div>`).join('')}
+function mt(){$('#mt').innerHTML=`<table><tr><th>Metric</th><th>Value</th></tr><tr><td>Accuracy (test)</td><td>${(M.acc*100).toFixed(1)}%</td></tr><tr><td>AUC (test)</td><td>${M.auc.toFixed(3)}</td></tr><tr><td>Precision@5 – learned model</td><td><b>${(M.pm*100).toFixed(1)}%</b></td></tr><tr><td>Precision@5 – nearest-first baseline</td><td>${(M.pb*100).toFixed(1)}%</td></tr></table><p class="mu">Learned weights: bias ${W[0].toFixed(2)}, distance ${W[1].toFixed(2)}, eligible ${W[2].toFixed(2)}, available ${W[3].toFixed(2)}, past response ${W[4].toFixed(2)}, exact group ${W[5].toFixed(2)}. The ground truth is synthetic, so real-world accuracy must be re-measured with real response data.</p>`}
+G.forEach(g=>['#fg','#rg','#gg'].forEach(s=>$(s).add(new Option(g))));
+const tabs=[['find','Find donors'],['req','Request blood'],['reg','Register'],['adm','Admin'],['mod','Model']];
+$('#nav').innerHTML=tabs.map((t,i)=>`<button data-t="${t[0]}" class="${i?'':'on'}">${t[1]}</button>`).join('');
+$('#nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id===t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===e.target))};
+$('#fg').onchange=$('#fr').onchange=render;
+$('#loc').onclick=()=>{if(!navigator.geolocation){$('#locs').textContent='Not supported – using Rohtak centre';return}
+navigator.geolocation.getCurrentPosition(p=>{user={lat:p.coords.latitude,lon:p.coords.longitude};$('#locs').textContent='Live location in use (demo donors are around Rohtak)';render()},()=>{$('#locs').textContent='Permission denied – using Rohtak centre'})};
+$('#rs').onclick=()=>{if($('#ro').value!=='1234'||!$('#rc').value){$('#rm').style.color='var(--ac)';$('#rm').textContent='Enter phone and demo OTP 1234.';return}
+const g=$('#rg').value,n=donors.filter(d=>canGive(d.group,g)&&elig(d)&&d.avail&&km(user.lat,user.lon,d.lat,d.lon)<=10).length;
+reqs.unshift({p:$('#rp').value,g,u:+$('#ru').value,h:$('#rh').value,st:'open',n});$('#rm').style.color='var(--ok)';$('#rm').textContent=`Alert sent to ${n} eligible donors within 10 km (simulated push/SMS).`;other()};
+$('#gb').onclick=()=>{const m=$('#gm'),a=+$('#ga').value,w=+$('#gw').value;m.style.color='var(--ac)';
+if(!$('#gc').checked)return m.textContent='Consent is required.';if($('#go').value!=='1234'||!$('#gp').value)return m.textContent='Enter phone and demo OTP 1234.';
+if(a<18||a>65||w<45)return m.textContent='Not eligible: age must be 18–65 and weight at least 45 kg.';
+const r=rnd()*8,t=rnd()*6.283;donors.push({id:donors.length+1,name:$('#gn').value||'New Donor',sex:$('#gs').value,group:$('#gg').value,lat:user.lat+r*Math.sin(t)/110.57,lon:user.lon+r*Math.cos(t)/kx,last:+$('#gd').value,avail:true,rate:.5,phone:'XXXXXXXXXX'});
+m.style.color='var(--ok)';m.textContent='Registered. Your exact location is never shown.';render();other()};
+$('#tr').onclick=()=>{seed=Date.now()%4294967296;train();mt();render()};
+train();mt();render();other();
+</script></body></html>
